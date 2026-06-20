@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="レシートスキャン">
+<title>レシートスキャン</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Hiragino Sans', sans-serif; background: #f2f2f7; min-height: 100vh; }
+.tab-bar { display: flex; background: #fff; border-bottom: 0.5px solid #c6c6c8; position: sticky; top: 0; z-index: 10; }
+.tab-btn { flex: 1; padding: 12px 8px; background: none; border: none; font-size: 12px; cursor: pointer; color: #8e8e93; border-bottom: 2px solid transparent; font-family: inherit; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.tab-btn.active { color: #007aff; border-bottom-color: #007aff; }
+.tab-btn svg { width: 22px; height: 22px; }
+.screen { display: none; padding-bottom: 32px; }
+.screen.active { display: block; }
+
+/* スキャン画面 */
+.upload-area { margin: 20px 16px; background: #fff; border-radius: 16px; padding: 40px 20px; text-align: center; cursor: pointer; border: 2px dashed #c6c6c8; }
+.upload-area svg { width: 48px; height: 48px; color: #8e8e93; margin-bottom: 12px; }
+.upload-area p { font-size: 16px; color: #3c3c43; font-weight: 500; }
+.upload-area span { font-size: 13px; color: #8e8e93; display: block; margin-top: 4px; }
+#fileInput { display: none; }
+.preview-box { margin: 0 16px; }
+.preview-box img { width: 100%; border-radius: 16px; max-height: 240px; object-fit: contain; background: #f2f2f7; }
+.btn-primary { display: block; width: calc(100% - 32px); margin: 12px 16px 0; padding: 14px; background: #007aff; border: none; border-radius: 12px; font-size: 16px; font-weight: 600; color: #fff; cursor: pointer; font-family: inherit; }
+.btn-secondary { display: block; width: calc(100% - 32px); margin: 8px 16px 0; padding: 14px; background: #fff; border: none; border-radius: 12px; font-size: 16px; color: #007aff; cursor: pointer; font-family: inherit; }
+.loading-box { margin: 20px 16px; background: #fff; border-radius: 16px; padding: 32px; text-align: center; }
+.spinner { width: 36px; height: 36px; border: 3px solid #e5e5ea; border-top-color: #007aff; border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 12px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.loading-box p { font-size: 15px; color: #3c3c43; }
+.loading-box small { font-size: 13px; color: #8e8e93; }
+.error-box { margin: 16px; padding: 16px; background: #fff2f2; border-radius: 12px; font-size: 14px; color: #c0392b; line-height: 1.6; white-space: pre-line; border: 1px solid #ffd5d5; }
+
+/* 結果カード */
+.result-card { margin: 16px; background: #fff; border-radius: 20px; overflow: hidden; box-shadow: 0 2px 12px rgba(0,0,0,0.08); position: relative; touch-action: pan-y; user-select: none; }
+.result-card img { width: 100%; max-height: 160px; object-fit: contain; background: #f2f2f7; }
+.card-body { padding: 16px 20px 20px; }
+.amount { font-size: 32px; font-weight: 700; color: #1c1c1e; }
+.amount-type { font-size: 12px; color: #8e8e93; background: #f2f2f7; padding: 2px 10px; border-radius: 99px; margin-left: 8px; vertical-align: middle; }
+.info-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 14px; color: #3c3c43; }
+.info-row svg { width: 16px; height: 16px; color: #8e8e93; flex-shrink: 0; }
+.divider { height: 0.5px; background: #e5e5ea; margin: 14px 0; }
+.note { font-size: 13px; color: #636366; background: #f2f2f7; border-radius: 10px; padding: 10px 14px; line-height: 1.6; white-space: pre-line; }
+.conf-wrap { margin-top: 12px; }
+.conf-label { display: flex; justify-content: space-between; font-size: 12px; color: #8e8e93; margin-bottom: 4px; }
+.conf-track { height: 6px; background: #e5e5ea; border-radius: 99px; overflow: hidden; }
+.conf-fill { height: 100%; border-radius: 99px; transition: width 0.6s ease; }
+.swipe-hint { position: absolute; top: 50%; transform: translateY(-50%); opacity: 0; font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 6px; pointer-events: none; padding: 10px 14px; border-radius: 12px; }
+.hint-ok { left: 16px; color: #fff; background: #34c759; }
+.hint-ng { right: 16px; color: #fff; background: #ff3b30; }
+.swipe-guide { display: flex; justify-content: space-between; padding: 8px 16px 0; }
+.swipe-guide span { font-size: 12px; color: #8e8e93; display: flex; align-items: center; gap: 4px; }
+.action-btns { display: flex; gap: 10px; margin: 12px 16px 0; }
+.btn-ok { flex: 1; padding: 14px; background: #34c759; border: none; border-radius: 12px; font-size: 15px; font-weight: 600; color: #fff; cursor: pointer; font-family: inherit; }
+.btn-ng { flex: 1; padding: 14px; background: #ff3b30; border: none; border-radius: 12px; font-size: 15px; font-weight: 600; color: #fff; cursor: pointer; font-family: inherit; }
+
+/* 一覧画面 */
+.list-header { padding: 16px 16px 8px; font-size: 22px; font-weight: 700; color: #1c1c1e; }
+.list-item { background: #fff; margin: 0 16px 10px; border-radius: 16px; padding: 14px 16px; display: flex; align-items: center; gap: 12px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
+.list-meta { flex: 1; }
+.list-amount { font-size: 18px; font-weight: 600; color: #1c1c1e; }
+.list-sub { font-size: 13px; color: #8e8e93; margin-top: 2px; }
+.tag { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 99px; }
+.tag-ok { background: #d1f5dc; color: #1a7a35; }
+.tag-ng { background: #ffd5d5; color: #c0392b; }
+.empty { text-align: center; padding: 60px 20px; color: #8e8e93; font-size: 15px; }
+.export-btn { display: block; width: calc(100% - 32px); margin: 16px; padding: 14px; background: #fff; border: none; border-radius: 12px; font-size: 16px; color: #007aff; cursor: pointer; font-family: inherit; font-weight: 500; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
+.clear-btn { display: block; width: calc(100% - 32px); margin: 0 16px 16px; padding: 14px; background: #fff; border: none; border-radius: 12px; font-size: 16px; color: #ff3b30; cursor: pointer; font-family: inherit; }
+</style>
+</head>
+<body>
+
+<div class="tab-bar">
+  <button class="tab-btn active" onclick="showTab('scan')" id="tab-scan">
+    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+    スキャン
+  </button>
+  <button class="tab-btn" onclick="showTab('list')" id="tab-list">
+    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+    一覧 <span id="badge" style="display:none;background:#ff3b30;color:#fff;font-size:11px;padding:1px 6px;border-radius:99px;margin-left:2px;"></span>
+  </button>
+</div>
+
+<!-- スキャン画面 -->
+<div id="screen-scan" class="screen active">
+  <div id="step-upload">
+    <div class="upload-area" onclick="document.getElementById('fileInput').click()">
+      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="display:block;margin:0 auto 12px;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+      <p>レシートを撮影・選択</p>
+      <span>タップしてカメラまたはライブラリを開く</span>
+    </div>
+    <input type="file" id="fileInput" accept="image/*" capture="environment" onchange="handleFile(event)">
+  </div>
+
+  <div id="step-preview" style="display:none;">
+    <div class="preview-box"><img id="previewImg" src="" alt="プレビュー"></div>
+    <button class="btn-primary" onclick="analyze()">✨ AIで読み取る</button>
+    <button class="btn-secondary" onclick="reset()">別の写真を選ぶ</button>
+  </div>
+
+  <div id="step-loading" style="display:none;">
+    <div class="loading-box">
+      <div class="spinner"></div>
+      <p>AIが読み取り中...</p>
+      <small>金額・日付・店舗名を解析しています</small>
+    </div>
+  </div>
+
+  <div id="step-error" style="display:none;">
+    <div class="error-box" id="errorMsg"></div>
+    <button class="btn-primary" onclick="reset()">やり直す</button>
+  </div>
+
+  <div id="step-confirm" style="display:none;">
+    <div class="swipe-guide">
+      <span>← 要確認</span>
+      <span>確認OK →</span>
+    </div>
+    <div class="result-card" id="resultCard"
+      ontouchstart="ts(event)" ontouchmove="tm(event)" ontouchend="te(event)">
+      <div class="swipe-hint hint-ok" id="hintOk">✓ 確認OK</div>
+      <div class="swipe-hint hint-ng" id="hintNg">! 要確認</div>
+      <img id="cardImg" src="" alt="レシート">
+      <div class="card-body">
+        <div>
+          <span class="amount" id="cardAmount">—</span>
+          <span class="amount-type" id="cardType"></span>
+        </div>
+        <div class="info-row">
+          <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+          <span id="cardDate">—</span>
+        </div>
+        <div class="info-row">
+          <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+          <span id="cardStore">—</span>
+        </div>
+        <div class="divider"></div>
+        <div class="note" id="cardNote"></div>
+        <div class="conf-wrap">
+          <div class="conf-label"><span>読み取り信頼度</span><span id="confText">—</span></div>
+          <div class="conf-track"><div class="conf-fill" id="confFill" style="width:0%"></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="action-btns">
+      <button class="btn-ng" onclick="doLeft()">✗ 要確認</button>
+      <button class="btn-ok" onclick="doRight()">✓ 確認OK</button>
+    </div>
+  </div>
+</div>
+
+<!-- 一覧画面 -->
+<div id="screen-list" class="screen">
+  <div class="list-header">📋 読み取り履歴</div>
+  <div id="listArea"></div>
+  <button class="export-btn" onclick="exportCSV()">⬇ CSVエクスポート</button>
+  <button class="clear-btn" onclick="clearAll()">🗑 すべて削除</button>
+</div>
+
+<script>
+const WORKER_URL = 'https://receipt-api.sora-previous1.workers.dev';
+let b64 = null, mime = 'image/jpeg', data = null;
+let tx = 0, dx = 0;
+let records = [];
+try { records = JSON.parse(localStorage.getItem('receipts') || '[]'); } catch(e) {}
+
+function showTab(t) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById('tab-' + t).classList.add('active');
+  document.getElementById('screen-' + t).classList.add('active');
+  if (t === 'list') renderList();
+}
+
+function handleFile(e) {
+  const f = e.target.files[0]; if (!f) return;
+  mime = ['image/jpeg','image/png','image/webp','image/heic'].includes(f.type) ? f.type : 'image/jpeg';
+  const r = new FileReader();
+  r.onload = ev => {
+    b64 = ev.target.result.split(',')[1];
+    document.getElementById('previewImg').src = ev.target.result;
+    show('step-preview');
+  };
+  r.readAsDataURL(f);
+}
+
+function show(id) {
+  ['step-upload','step-preview','step-loading','step-error','step-confirm'].forEach(s => {
+    document.getElementById(s).style.display = s === id ? 'block' : 'none';
+  });
+}
+
+function reset() {
+  document.getElementById('fileInput').value = '';
+  const c = document.getElementById('resultCard');
+  c.style.transform = ''; c.style.opacity = '';
+  b64 = null; data = null;
+  show('step-upload');
+}
+
+async function analyze() {
+  if (!b64) return;
+  show('step-loading');
+  try {
+    const res = await fetch(WORKER_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ imageBase64: b64, mimeType: mime })
+    });
+    if (!res.ok) throw new Error('サーバーエラー: ' + res.status);
+    const d = await res.json();
+    if (d.error) throw new Error(d.error);
+    const text = d.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    data = JSON.parse(text.replace(/```json|```/g,'').trim());
+  } catch(e) {
+    show('step-error');
+    document.getElementById('errorMsg').textContent = '読み取りに失敗しました。\n' + e.message;
+    return;
+  }
+  show('step-confirm');
+  document.getElementById('cardImg').src = 'data:' + mime + ';base64,' + b64;
+  document.getElementById('cardAmount').textContent = data.amount || '不明';
+  document.getElementById('cardType').textContent = data.amount_type || '';
+  document.getElementById('cardDate').textContent = data.date || '日付不明';
+  document.getElementById('cardStore').textContent = data.store || '店舗名不明';
+  let note = '';
+  if (data.items?.length) note += data.items.join(' / ') + '\n';
+  if (data.note) note += data.note;
+  if (data.warning) note += '\n⚠️ ' + data.warning;
+  document.getElementById('cardNote').textContent = note.trim() || '特記事項なし';
+  const conf = parseInt(data.confidence) || 0;
+  document.getElementById('confFill').style.width = conf + '%';
+  document.getElementById('confFill').style.background = conf >= 80 ? '#34c759' : conf >= 50 ? '#ff9500' : '#ff3b30';
+  document.getElementById('confText').textContent = conf + '%';
+}
+
+function ts(e) { tx = e.touches[0].clientX; document.getElementById('resultCard').style.transition = 'none'; }
+function tm(e) {
+  dx = e.touches[0].clientX - tx;
+  const c = document.getElementById('resultCard');
+  c.style.transform = `translateX(${dx}px) rotate(${dx*0.02}deg)`;
+  const r = Math.min(Math.abs(dx)/80, 1);
+  document.getElementById('hintOk').style.opacity = dx > 0 ? r : 0;
+  document.getElementById('hintNg').style.opacity = dx < 0 ? r : 0;
+}
+function te() {
+  document.getElementById('hintOk').style.opacity = 0;
+  document.getElementById('hintNg').style.opacity = 0;
+  if (dx > 80) doRight();
+  else if (dx < -80) doLeft();
+  else { const c = document.getElementById('resultCard'); c.style.transition = 'transform 0.3s'; c.style.transform = ''; }
+  dx = 0;
+}
+
+function save(status) {
+  records.unshift({ id: Date.now(), amount: data?.amount||'不明', amount_type: data?.amount_type||'', date: data?.date||'—', store: data?.store||'—', items: data?.items||[], note: data?.note||'', confidence: data?.confidence||0, status, savedAt: new Date().toLocaleString('ja-JP') });
+  try { localStorage.setItem('receipts', JSON.stringify(records)); } catch(e) {}
+  updateBadge();
+}
+
+function doRight() {
+  const c = document.getElementById('resultCard');
+  c.style.transition = 'transform 0.3s, opacity 0.3s';
+  c.style.transform = 'translateX(120%) rotate(15deg)'; c.style.opacity = '0';
+  save('確認OK'); setTimeout(reset, 320);
+}
+function doLeft() {
+  const c = document.getElementById('resultCard');
+  c.style.transition = 'transform 0.3s, opacity 0.3s';
+  c.style.transform = 'translateX(-120%) rotate(-15deg)'; c.style.opacity = '0';
+  save('要確認'); setTimeout(reset, 320);
+}
+
+function updateBadge() {
+  const n = records.filter(r => r.status === '要確認').length;
+  const b = document.getElementById('badge');
+  b.style.display = n > 0 ? 'inline' : 'none';
+  if (n > 0) b.textContent = n;
+}
+
+function renderList() {
+  const a = document.getElementById('listArea');
+  if (!records.length) { a.innerHTML = '<div class="empty">📭 まだデータがありません</div>'; return; }
+  a.innerHTML = records.map(r => `
+    <div class="list-item">
+      <div class="list-meta">
+        <div class="list-amount">${r.amount} <span style="font-size:12px;color:#8e8e93;">${r.amount_type||''}</span></div>
+        <div class="list-sub">${r.date}${r.store!=='—'?' · '+r.store:''}</div>
+      </div>
+      <span class="tag ${r.status==='要確認'?'tag-ng':'tag-ok'}">${r.status}</span>
+    </div>`).join('');
+}
+
+function exportCSV() {
+  if (!records.length) { alert('データがありません'); return; }
+  const h = '日付,金額,金額種別,店舗,品目,ステータス,信頼度,メモ,登録日時';
+  const rows = records.map(r => [r.date,r.amount,r.amount_type,r.store,(r.items||[]).join('/'),r.status,r.confidence+'%',r.note,r.savedAt].map(v=>`"${(v||'').replace(/"/g,'""')}"`).join(','));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\uFEFF'+[h,...rows].join('\n')],{type:'text/csv;charset=utf-8;'}));
+  a.download = `receipts_${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+}
+
+function clearAll() {
+  if (!confirm('すべてのデータを削除しますか？')) return;
+  records = []; try { localStorage.removeItem('receipts'); } catch(e) {}
+  updateBadge(); renderList();
+}
+
+updateBadge();
+</script>
+</body>
+</html>
